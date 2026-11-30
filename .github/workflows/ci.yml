@@ -7,6 +7,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
     name: Build and Test - ${{ matrix.service }}
@@ -20,10 +23,6 @@ jobs:
           - booking-service
           - vehicle-service
 
-    defaults:
-      run:
-        working-directory: ${{ matrix.service }}
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -32,22 +31,37 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: ${{ matrix.service }}/package-lock.json
 
       - name: Install dependencies
+        working-directory: ${{ matrix.service }}
         run: npm ci --ignore-scripts
 
-      - name: Generate Booking Prisma Client
-        if: matrix.service == 'booking-service'
-        run: ./node_modules/.bin/prisma generate --config prisma7.config.ts
+      - name: Generate Prisma Client
+        working-directory: ${{ matrix.service }}
+        run: |
+          if [ -f prisma/schema.prisma ]; then
+            npx prisma generate
+          else
+            echo "No Prisma schema found. Skipping."
+          fi
 
-      - name: Generate Vehicle Prisma Client
-        if: matrix.service == 'vehicle-service'
-        run: ./node_modules/.bin/prisma generate --config prisma7.config.ts
+      - name: Install Snyk CLI
+        run: npm install -g snyk
 
-      - name: Build service
+      - name: Snyk Security Scan
+        working-directory: ${{ matrix.service }}
+        run: snyk test --severity-threshold=high
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+
+      - name: Build
+        working-directory: ${{ matrix.service }}
         run: npm run build
 
       - name: Run tests with coverage
+        working-directory: ${{ matrix.service }}
         run: npm test -- --coverage --runInBand
 
       - name: Upload coverage report
@@ -56,17 +70,16 @@ jobs:
           name: coverage-${{ matrix.service }}
           path: ${{ matrix.service }}/coverage/lcov.info
           if-no-files-found: error
+          retention-days: 1
 
   sonarqube:
-    name: SonarQube Analysis
+    name: SonarCloud Analysis
     runs-on: ubuntu-latest
     needs: build-and-test
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Download API Gateway coverage
         uses: actions/download-artifact@v4
@@ -86,11 +99,25 @@ jobs:
           name: coverage-vehicle-service
           path: vehicle-service/coverage
 
+      - name: Verify coverage reports
+        run: |
+          test -f api-gateway/coverage/lcov.info
+          test -f booking-service/coverage/lcov.info
+          test -f vehicle-service/coverage/lcov.info
+          echo "All coverage reports found."
+
       - name: Fix LCOV paths
         run: |
           sed -i 's#^SF:src\\#SF:api-gateway/src/#; s#\\#/#g' api-gateway/coverage/lcov.info
           sed -i 's#^SF:src\\#SF:booking-service/src/#; s#\\#/#g' booking-service/coverage/lcov.info
           sed -i 's#^SF:src\\#SF:vehicle-service/src/#; s#\\#/#g' vehicle-service/coverage/lcov.info
+
+      - name: Debug Sonar configuration
+        run: |
+          echo "=== Sonar properties ==="
+          cat sonar-project.properties
+          echo "=== Git commit ==="
+          git log -1 --oneline
 
       - name: Cache SonarQube packages
         uses: actions/cache@v4
@@ -106,3 +133,7 @@ jobs:
         with:
           args: >
             -Dsonar.qualitygate.wait=true
+            -Dsonar.sources=api-gateway/src,booking-service/src,vehicle-service/src
+            -Dsonar.tests=api-gateway/src,booking-service/src,vehicle-service/src
+            -Dsonar.test.inclusions=**/*.spec.ts,**/*.e2e-spec.ts
+            -Dsonar.javascript.lcov.reportPaths=api-gateway/coverage/lcov.info,booking-service/coverage/lcov.info,vehicle-service/coverage/lcov.info
