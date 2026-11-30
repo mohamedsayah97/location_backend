@@ -1,12 +1,17 @@
+
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 
-async function bootstrap() {
+export async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   await app.listen(process.env.PORT ?? 3000);
 }
 
-bootstrap().catch((error) => {
+export function handleBootstrapError(error: unknown) {
   console.error('Failed to start API Gateway:', error);
-  process.exit(1);
-});
+  process.exitCode = 1;
+}
+
+if (require.main === module) {
+  bootstrap().catch(handleBootstrapError);
+}
