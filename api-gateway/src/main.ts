@@ -1,4 +1,3 @@
-
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 
@@ -12,6 +11,15 @@ export function handleBootstrapError(error: unknown) {
   process.exitCode = 1;
 }
 
-if (require.main === module) {
-  bootstrap().catch(handleBootstrapError);
+export function bootstrapIfMain(
+  mainModule: object | undefined,
+  currentModule: object,
+) {
+  if (mainModule === currentModule) {
+    return bootstrap().catch(handleBootstrapError);
+  }
+
+  return undefined;
 }
+
+void bootstrapIfMain(require.main, module);
