@@ -42,19 +42,17 @@ jobs:
         working-directory: ${{ matrix.service }}
         run: |
           if [ -f prisma/schema.prisma ]; then
-            npx prisma generate
+            ./node_modules/.bin/prisma generate
           else
             echo "No Prisma schema found. Skipping."
           fi
 
-      - name: Install Snyk CLI
-        run: npm install -g snyk
-
       - name: Snyk Security Scan
-        working-directory: ${{ matrix.service }}
-        run: snyk test --severity-threshold=high
+        uses: snyk/actions/node@11b673cfb4b0dc0d860a1323caa199d54950dcce
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        with:
+          args: --severity-threshold=high --file=${{ matrix.service }}/package.json
 
       - name: Build
         working-directory: ${{ matrix.service }}
@@ -80,6 +78,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Download API Gateway coverage
         uses: actions/download-artifact@v4
@@ -108,9 +108,9 @@ jobs:
 
       - name: Fix LCOV paths
         run: |
-          sed -i 's#^SF:src\\#SF:api-gateway/src/#; s#\\#/#g' api-gateway/coverage/lcov.info
-          sed -i 's#^SF:src\\#SF:booking-service/src/#; s#\\#/#g' booking-service/coverage/lcov.info
-          sed -i 's#^SF:src\\#SF:vehicle-service/src/#; s#\\#/#g' vehicle-service/coverage/lcov.info
+          sed -i 's#\\#/#g; s#^SF:src/#SF:api-gateway/src/#' api-gateway/coverage/lcov.info
+          sed -i 's#\\#/#g; s#^SF:src/#SF:booking-service/src/#' booking-service/coverage/lcov.info
+          sed -i 's#\\#/#g; s#^SF:src/#SF:vehicle-service/src/#' vehicle-service/coverage/lcov.info
 
       - name: Debug Sonar configuration
         run: |
@@ -133,7 +133,4 @@ jobs:
         with:
           args: >
             -Dsonar.qualitygate.wait=true
-            -Dsonar.sources=api-gateway/src,booking-service/src,vehicle-service/src
-            -Dsonar.tests=api-gateway/src,booking-service/src,vehicle-service/src
-            -Dsonar.test.inclusions=**/*.spec.ts,**/*.e2e-spec.ts
             -Dsonar.javascript.lcov.reportPaths=api-gateway/coverage/lcov.info,booking-service/coverage/lcov.info,vehicle-service/coverage/lcov.info
