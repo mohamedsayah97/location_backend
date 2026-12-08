@@ -79,8 +79,9 @@
     "coverageDirectory": "../coverage",
     "testEnvironment": "node"
   },
-  "overrides": {
-    "proxy-addr": "^2.0.8",
-    "effect": "^3.22.1"
-  }
+ "overrides": {
+  "proxy-addr": "^2.0.8",
+  "effect": "^3.22.1",
+  "cross-spawn": "^7.1.0"
+}
 }
