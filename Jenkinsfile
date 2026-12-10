@@ -2,6 +2,14 @@
 pipeline {
     agent any
 
+    parameters {
+        booleanParam(
+            name: 'RUN_TESTS',
+            defaultValue: true,
+            description: 'Run booking-service tests?'
+        )
+    }
+
     tools {
         nodejs 'NodeJS-22'
     }
@@ -30,6 +38,11 @@ pipeline {
         }
 
         stage('Run Tests') {
+            when {
+                expression {
+                    params.RUN_TESTS == true
+                }
+            }
             steps {
                 dir('booking-service') {
                     sh 'npm test -- --runInBand'
