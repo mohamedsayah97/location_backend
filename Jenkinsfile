@@ -57,5 +57,11 @@ pipeline {
                 }
             }
         }
+
+        stage('Archive Artifacts') {
+            steps {
+                archiveArtifacts artifacts: 'booking-service/dist/**/*', fingerprint: true
+            }
+        }
     }
 }
